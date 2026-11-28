@@ -1,0 +1,14 @@
+# Secrete si variabile de mediu
+.env
+
+# Mediu virtual si cache Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Fisiere audio temporare generate la rulare
+*.wav
+*.mp3
+
+# Setari locale IDE
+.idea/
