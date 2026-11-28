@@ -2,7 +2,6 @@ import os
 import io
 import time
 import threading
-import urllib.parse
 import subprocess
 import tkinter as tk
 import winsound
@@ -96,11 +95,79 @@ def control_music(action: str) -> str:
     return "Actiune necunoscuta pentru muzica."
 
 
-def search_apple_music(song_or_artist: str) -> str:
-    """Cauta o melodie sau un artist direct in aplicatia desktop Apple Music."""
-    query = urllib.parse.quote(song_or_artist)
-    os.startfile(f"music://music.apple.com/ro/search?term={query}")
-    return f"Am deschis cautarea pentru '{song_or_artist}' in aplicatia Apple Music."
+def open_apple_music() -> str:
+    """Deschide aplicatia desktop Apple Music."""
+    os.startfile("music://")
+    return "Am deschis Apple Music."
+
+
+def play_in_apple_music(query: str, is_artist: bool = True) -> str:
+    """Cauta un artist sau o melodie in Apple Music si porneste redarea automat.
+    Seteaza is_artist=True cand utilizatorul cere un artist si False cand cere o melodie specifica.
+    """
+    os.startfile("music://")
+
+    def _automate_play():
+        time.sleep(2.5)
+        windows = pyautogui.getWindowsWithTitle("Apple Music")
+        if not windows:
+            return
+
+        win = windows[0]
+        if win.isMinimized:
+            win.restore()
+        win.activate()
+        time.sleep(0.4)
+
+        # 1. Deschidem bara de cautare, stergem textul vechi si scriem query-ul (fara Enter)
+        pyautogui.hotkey("ctrl", "f")
+        time.sleep(0.3)
+        pyautogui.hotkey("ctrl", "a")
+        pyautogui.press("backspace")
+        pyautogui.write(query, interval=0.04)
+        time.sleep(1.2)
+
+        # 2. Coboram in dropdown pana la cardul artistului / melodiei si deschidem pagina
+        pyautogui.press("down", presses=4, interval=0.1)
+        pyautogui.press("enter")
+        time.sleep(4.0)
+
+        # 3. Pornim redarea de pe pagina deschisa
+        pyautogui.press("enter")
+
+    threading.Thread(target=_automate_play, daemon=True).start()
+    return f"Am cautat '{query}' in Apple Music si pornesc redarea."
+
+
+def change_volume(action: str = "set", percent: int = None) -> str:
+    """Controleaza volumul muzicii.
+    Valori pentru action: 'mai tare', 'mai incet', 'set', 'mute', 'unmute'.
+    Percent se foloseste cand userul vrea un nivel exact (0-100).
+    """
+    devices = AudioUtilities.GetSpeakers()
+    endpoint = devices.EndpointVolume
+    current = endpoint.GetMasterVolumeLevelScalar()
+    action = action.lower().strip()
+
+    if percent is not None:
+        target = max(0.0, min(1.0, percent / 100.0))
+        endpoint.SetMasterVolumeLevelScalar(target, None)
+        return f"Am dat volumul la {int(target * 100)}%."
+    elif action == "mai tare":
+        target = min(1.0, current + 0.15)
+        endpoint.SetMasterVolumeLevelScalar(target, None)
+        return f"Am dat volumul mai tare, acum e la {int(target * 100)}%."
+    elif action == "mai incet":
+        target = max(0.0, current - 0.15)
+        endpoint.SetMasterVolumeLevelScalar(target, None)
+        return f"Am dat volumul mai incet, acum e la {int(target * 100)}%."
+    elif action == "mute":
+        endpoint.SetMute(1, None)
+        return "Am pus sunetul pe mute."
+    elif action == "unmute":
+        endpoint.SetMute(0, None)
+        return "Am pornit sunetul."
+    return f"Volumul este la {int(current * 100)}%."
 
 
 def speak(text: str):
@@ -228,9 +295,11 @@ config = types.GenerateContentConfig(
     system_instruction=(
         "Esti Dani, un asistent vocal personal, inteligent, prietenos, bazat pe un prieten de mult pierdut. "
         "Raspunzi natural si lipsit de inhibitii in romana, ca intr-o conversatie normala intre prieteni, fara formatari complicate. "
-        "Cand ti se cere sa cauti ceva pe net, sa pui un timer sau sa controlezi/cauti muzica pe Apple Music, foloseste uneltele disponibile."
+        "Daca transcrierea vocala din romana deformeaza nume de artisti sau aplicatii in engleza (ex: 'lilu' pentru Lil Wayne, 'mp3 music' pentru Apple Music), corecteaza-le automat inainte sa apelezi uneltele. "
+        "Cand ti se cere sa pui un artist sau o melodie specifica pe Apple Music, foloseste play_in_apple_music. "
+        "Cand ti se cere sa cauti ceva pe net, sa pui un timer sau sa controlezi/cauti muzica, sa pornesti aplicatia Apple Music si sa schimbi volumul, foloseste uneltele disponibile."
     ),
-    tools=[set_timer, search_web, control_music, search_apple_music],
+    tools=[set_timer, search_web, control_music, play_in_apple_music, open_apple_music, change_volume],
     temperature=0.7,
 )
 
